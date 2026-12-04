@@ -219,10 +219,11 @@ def _reconcile_live_session(live_agent=None) -> None:
     """Apply config changes to the live MCP runtime and optional active agent."""
     try:
         from agent.tool_snapshot import refresh_agent_mcp_tools, reprobe_tool_availability
-        from tools.mcp.runtime import reconcile_mcp_servers_with_config, refresh_live_mcp_server_tools
+        from tools.mcp.manager import get_mcp_manager
 
-        reconcile_mcp_servers_with_config()
-        refresh_live_mcp_server_tools()
+        mgr = get_mcp_manager()
+        mgr.reconcile()
+        mgr.refresh_tools()
         reprobe_tool_availability()
         if live_agent is not None:
             refresh_agent_mcp_tools(live_agent, quiet_mode=True)
@@ -252,12 +253,12 @@ def execute_server_action(server_name: str, action: str, *, live_agent=None) -> 
 
     from hermes_cli.mcp_config import cmd_mcp_login, save_mcp_server_enabled
     from tools.mcp.auth.coordinator import get_manager
-    from tools.mcp.discovery import retry_mcp_connections_now
-    from tools.mcp.runtime import reconnect_mcp_server, wake_disconnected_mcp_servers
+    from tools.mcp.manager import get_mcp_manager
 
+    mgr = get_mcp_manager()
     if action == "enable":
         save_mcp_server_enabled(server_name, True)
-        retry_mcp_connections_now()
+        mgr.retry_connections_now()
         _reconcile_live_session(live_agent)
         return f"Enabled '{server_name}'"
     if action == "disable":
@@ -265,9 +266,9 @@ def execute_server_action(server_name: str, action: str, *, live_agent=None) -> 
         _reconcile_live_session(live_agent)
         return f"Disabled '{server_name}'"
     if action == "reconnect":
-        retry_mcp_connections_now()
-        if not reconnect_mcp_server(server_name):
-            wake_disconnected_mcp_servers()
+        mgr.retry_connections_now()
+        if not mgr.reconnect(server_name):
+            mgr.wake_disconnected()
         _reconcile_live_session(live_agent)
         return f"Reconnected '{server_name}'"
     if action == "deauthenticate":
